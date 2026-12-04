@@ -1,6 +1,7 @@
 // Verzamelt gebruiksstatistieken van alle eigen GitHub-repos en bouwt index.html.
 // Draait in GitHub Actions (Node 20+), geen dependencies.
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, writeFile, mkdir } from 'node:fs/promises';
+await mkdir('data', { recursive: true });
 
 const PAT = process.env.GH_STATS_TOKEN;
 const TOKEN = PAT || process.env.GITHUB_TOKEN;
