@@ -54,6 +54,7 @@ td a{color:var(--accent);text-decoration:none}td a:hover{text-decoration:underli
   <div><h1>GitHub-gebruik</h1><div class="sub" id="meta"></div></div>
   <div class="btns"><button id="theme">Thema</button><button id="print">Afdrukken</button></div>
 </header>
+<div id="warn" class="card" style="display:none;border-color:var(--accent2);margin-bottom:16px"></div>
 <section class="kpis" id="kpis"></section>
 <section class="grid">
   <div class="card">
@@ -89,7 +90,8 @@ if (!DATA) { document.querySelector('.wrap').innerHTML = '<h1>GitHub-gebruik</h1
 const R = DATA.repos;
 $('#meta').textContent = `${DATA.user} · bijgewerkt ${new Date(DATA.generated).toLocaleString('nl-NL', { dateStyle: 'long', timeStyle: 'short' })}${DATA.includePrivate ? '' : ' · alleen publieke repos'}`;
 
-const sum = k => R.reduce((a, r) => a + (r[k] || 0), 0);
+if (DATA.limited) { const w = $('#warn'); w.style.display = 'block'; w.innerHTML = '<b>Beperkte modus:</b> bezoekers-, clone- en bronnencijfers ontbreken omdat het secret <code>GH_STATS_TOKEN</code> nog niet is ingesteld. Zie de README voor instructies.'; }
+const sum = k => DATA.limited && /views|uniques|clones/.test(k) ? null : R.reduce((a, r) => a + (r[k] || 0), 0);
 $('#kpis').innerHTML = [
   ['Repositories', R.length], ['Weergaven · 14 d', sum('views14')], ['Unieke bezoekers · 14 d', sum('uniques14')],
   ['Clones · 14 d', sum('clones14')], ['Commits · 30 d', sum('commits30')], ['Met GitHub Pages', R.filter(r => r.pages).length], ['Sterren', sum('stars')]
@@ -155,7 +157,7 @@ const COLS = [
   ['name', 'Repository'], ['language', 'Taal'], ['views14', 'Weergaven 14 d', 1], ['uniques14', 'Uniek 14 d', 1],
   ['clones14', 'Clones 14 d', 1], ['commits30', 'Commits 30 d', 1], ['stars', 'Sterren', 1], ['issues', 'Open issues', 1], ['pushed', 'Laatste push', 1]
 ];
-let sortK = 'views14', sortD = -1, open = null;
+let sortK = DATA.limited ? 'pushed' : 'views14', sortD = -1, open = null;
 $('#thead').innerHTML = COLS.map(([k, l, n]) => `<th data-k="${k}" class="${n ? 'num' : ''}">${l}</th>`).join('');
 $('#thead').onclick = e => { const k = e.target.dataset.k; if (!k) return; sortD = sortK === k ? -sortD : (k === 'name' || k === 'language' ? 1 : -1); sortK = k; table(); };
 $('#q').oninput = $('#f').onchange = () => table();

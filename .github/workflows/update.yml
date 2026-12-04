@@ -23,6 +23,7 @@ jobs:
       - name: Statistieken ophalen en dashboard bouwen
         env:
           GH_STATS_TOKEN: ${{ secrets.GH_STATS_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
           INCLUDE_PRIVATE: ${{ vars.INCLUDE_PRIVATE || 'false' }}
           EXCLUDE_REPOS: ${{ vars.EXCLUDE_REPOS || '' }}
         run: node scripts/collect.mjs

@@ -2,10 +2,14 @@
 // Draait in GitHub Actions (Node 20+), geen dependencies.
 import { readFile, writeFile } from 'node:fs/promises';
 
-const TOKEN = process.env.GH_STATS_TOKEN;
+const PAT = process.env.GH_STATS_TOKEN;
+const TOKEN = PAT || process.env.GITHUB_TOKEN;
+const OWNER = process.env.GITHUB_REPOSITORY_OWNER;
+const LIMITED = !PAT; // zonder PAT: alleen publieke repos, geen traffic-data
 const INCLUDE_PRIVATE = (process.env.INCLUDE_PRIVATE || 'false') === 'true';
 const EXCLUDE = (process.env.EXCLUDE_REPOS || '').split(',').map(s => s.trim()).filter(Boolean);
-if (!TOKEN) { console.error('GH_STATS_TOKEN ontbreekt'); process.exit(1); }
+if (!TOKEN) { console.error('Geen token'); process.exit(1); }
+if (LIMITED) console.warn('GH_STATS_TOKEN ontbreekt: beperkte modus (publieke repos, geen bezoekersdata)');
 
 const API = 'https://api.github.com';
 const headers = { Authorization: `Bearer ${TOKEN}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'repo-usage-dashboard' };
@@ -38,8 +42,10 @@ async function commitCount(full, since) {
 const today = new Date().toISOString().slice(0, 10);
 const since30 = new Date(Date.now() - 30 * 864e5).toISOString();
 
-const me = await gh('/user');
-let repos = await gh('/user/repos?affiliation=owner&per_page=100', { all: true });
+const me = LIMITED ? { login: OWNER } : await gh('/user');
+let repos = LIMITED
+  ? await gh(`/users/${OWNER}/repos?type=owner&per_page=100`, { all: true })
+  : await gh('/user/repos?affiliation=owner&per_page=100', { all: true });
 repos = repos.filter(r => (INCLUDE_PRIVATE || !r.private) && !EXCLUDE.includes(r.name));
 
 let history = {};
@@ -48,11 +54,12 @@ try { history = JSON.parse(await readFile('data/history.json', 'utf8')); } catch
 const rows = [];
 for (const r of repos) {
   const full = r.full_name;
+  const none = Promise.resolve(null);
   const [views, clones, refs, paths, commits30] = await Promise.all([
-    gh(`/repos/${full}/traffic/views`),
-    gh(`/repos/${full}/traffic/clones`),
-    gh(`/repos/${full}/traffic/popular/referrers`),
-    gh(`/repos/${full}/traffic/popular/paths`),
+    LIMITED ? none : gh(`/repos/${full}/traffic/views`),
+    LIMITED ? none : gh(`/repos/${full}/traffic/clones`),
+    LIMITED ? none : gh(`/repos/${full}/traffic/popular/referrers`),
+    LIMITED ? none : gh(`/repos/${full}/traffic/popular/paths`),
     commitCount(full, since30),
   ]);
   const h = history[r.name] ||= {};
@@ -74,11 +81,11 @@ for (const r of repos) {
 }
 console.log(`\n${rows.length} repos verwerkt`);
 
-// Houd alleen repos bij die nog bestaan
-for (const k of Object.keys(history)) if (!rows.find(r => r.name === k)) delete history[k];
+// Houd alleen repos bij die nog bestaan (niet opschonen in beperkte modus)
+if (!LIMITED) for (const k of Object.keys(history)) if (!rows.find(r => r.name === k)) delete history[k];
 await writeFile('data/history.json', JSON.stringify(history));
 
-const data = { generated: new Date().toISOString(), user: me.login, includePrivate: INCLUDE_PRIVATE, repos: rows, history };
+const data = { generated: new Date().toISOString(), user: me.login, includePrivate: INCLUDE_PRIVATE && !LIMITED, limited: LIMITED, repos: rows, history };
 await writeFile('data/latest.json', JSON.stringify(data, null, 1));
 
 const tpl = await readFile('scripts/template.html', 'utf8');
